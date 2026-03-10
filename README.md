@@ -97,6 +97,62 @@ The server will start at `http://127.0.0.1:5000`.
 | `/api/patient/ask` | `POST` | Analyzes symptoms and returns a condition. |
 | `/api/medicines/extract` | `POST` | Extracts medicine data from uploaded PDF/Images. |
 | `/api/doctor/auto_fill` | `POST` | AI matches meds to condition with safety verification. |
+To help you visualize the architecture of **MedMap AI**, here is a breakdown of the database schemas. Your code uses two SQLite databases: `medmap_ai.db` (for core operations) and `medmap_training.db` (for RAG/knowledge context).
+
+---
+
+## 📊 MedMap AI Database Schema (`medmap_ai.db`)
+
+This database handles the relational data between patients, doctors, and the AI-driven prescription logic.
+
+### 1. Patients & Doctors
+
+These tables store basic profile information.
+
+| Table | Columns | Purpose |
+| --- | --- | --- |
+| **`patients`** | `pid` (PK), `name` | Stores unique patient records. |
+| **`doctors`** | `did` (PK), `name`, `specialization` | Stores healthcare provider details. |
+
+### 2. Consultations & Prescriptions
+
+The core workflow where symptoms are analyzed and converted into orders.
+
+| Table | Columns | Relationship |
+| --- | --- | --- |
+| **`consultations`** | `cid` (PK), `pid` (FK), `symptoms`, `ai_situation`, `timestamp` | Links a patient to their specific medical complaint. |
+| **`prescriptions`** | `id` (PK), `cid` (FK), `did` (FK), `doctor_notes`, `timestamp` | Links the consultation to the final doctor approval. |
+
+### 3. Medicines & Inventory
+
+The "Medical Brain" of the system.
+
+| Table | Columns | Feature |
+| --- | --- | --- |
+| **`medicines`** | `mid` (PK), `disease`, `brand_name`, `generic_name`, `form`, `strength`, `cost`, `photo_path`, `count` | Global catalog of known drugs and their uses. |
+| **`prescription_medicines`** | `id` (PK), `prescription_id` (FK), `mid` (FK), `frequency`, `duration_days`, `quantity`, `ai_report` | Junction table allowing multiple meds per prescription. |
+
+---
+
+## 🧠 Training Database (`medmap_training.db`)
+
+This database acts as a **Vector-like Knowledge Store** for your AI. Before the AI answers a query, it pulls content from here to ensure it follows specific medical guidelines you've provided.
+
+| Table | Columns | Description |
+| --- | --- | --- |
+| **`knowledge`** | `id` (PK), `filename`, `content`, `timestamp` | Stores raw text from uploaded medical PDFs or manuals to be used as LLM context. |
+
+---
+
+## 🛠️ Data Flow Visualization
+
+1. **Patient** enters `symptoms` $\rightarrow$ Saved in `consultations`.
+2. **AI** analyzes `symptoms` + `knowledge` $\rightarrow$ Generates `ai_situation`.
+3. **Doctor** selects `medicines` $\rightarrow$ System checks `medicines` table for matches.
+4. **AI** calculates `total_quantity` $\rightarrow$ Saved in `prescription_medicines`.
+5. **Output** $\rightarrow$ A joined query fetches data from all tables to generate the **Prescription PDF**.
+
+Would you like me to write a **SQL script** you can use to pre-populate the `medicines` table with some common data?
 | `/api/prescriptions/<id>/pdf` | `GET` | Generates a downloadable PDF prescription. |
 
 ---
